@@ -36,7 +36,7 @@ internal sealed class PRAlert : ApplicationContext
     private PullAlerts pulls, activePulls;
     private Feedback feedback;
     private Feedback activeFeedback;
-    private string target = Queue;
+    private string balloonTarget = Queue;
     private string error;
     private bool pollFailed;
     private bool exiting;
@@ -95,7 +95,7 @@ internal sealed class PRAlert : ApplicationContext
         icon.ContextMenuStrip = menu;
         icon.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         icon.Text = "PR Alert";
-        icon.BalloonTipClicked += delegate { Open(target); };
+        icon.BalloonTipClicked += delegate { Open(balloonTarget); };
         icon.DoubleClick += delegate { Open(Queue); };
         icon.Visible = true;
         worker.DoWork += delegate(object sender, DoWorkEventArgs e) { e.Result = Fetch(); };
@@ -107,7 +107,7 @@ internal sealed class PRAlert : ApplicationContext
     }
 
     private const int DefaultSeconds = 60;
-    private const int MinimumSeconds = 15;
+    private const int MinimumSeconds = 60;
     private const int MaximumSeconds = 3600;
 
     private static int ReadInterval(string path)
@@ -116,8 +116,12 @@ internal sealed class PRAlert : ApplicationContext
         {
             int seconds;
             if (File.Exists(path) && int.TryParse(File.ReadAllText(path), out seconds)
-                && seconds >= MinimumSeconds && seconds <= MaximumSeconds)
-                return seconds;
+                && seconds <= MaximumSeconds)
+            {
+                if (seconds >= MinimumSeconds) return seconds;
+                File.WriteAllText(path + ".tmp", MinimumSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                File.Replace(path + ".tmp", path, null);
+            }
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -204,7 +208,7 @@ internal sealed class PRAlert : ApplicationContext
             dialog.AcceptButton = save;
             dialog.CancelButton = cancel;
             save.Click += delegate {
-                int seconds = (int)interval.Value;
+                int seconds = Math.Max(MinimumSeconds, (int)interval.Value);
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(intervalFile));
@@ -313,8 +317,8 @@ internal sealed class PRAlert : ApplicationContext
             menu.DropDownItems.Insert(0, new ToolStripMenuItem(notice.Label,null,delegate { Open(url); }));
             if (menu.DropDownItems.Count > 20) menu.DropDownItems.RemoveAt(20);
         }
-        target = notices.Count == 1 ? notices[0].Url : "https://github.com/notifications";
-        icon.ShowBalloonTip(8000, category, notices.Count == 1 ? notices[0].Label :
+        string target = notices.Count == 1 ? notices[0].Url : "https://github.com/notifications";
+        Notify(target, category, notices.Count == 1 ? notices[0].Label :
             notices.Count + " new items. See " + category + " in the tray menu.", ToolTipIcon.Info);
     }
 
@@ -369,6 +373,18 @@ internal sealed class PRAlert : ApplicationContext
         return result.ToString();
     }
 
+    private void Notify(string url, string title, string body, ToolTipIcon fallbackIcon)
+    {
+        try { Toasts.Show(title, body, url); }
+        catch (Exception ex)
+        {
+            // Keep delivering alerts when the user's Start menu or toast API is unavailable.
+            Trace.TraceWarning("Windows toast delivery failed: {0}", ex.Message);
+            balloonTarget = url;
+            icon.ShowBalloonTip(8000, title, body, fallbackIcon);
+        }
+    }
+
     private static void Open(string url)
     {
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
@@ -383,8 +399,7 @@ internal sealed class PRAlert : ApplicationContext
         {
             if (!pollFailed)
             {
-                target = Queue;
-                icon.ShowBalloonTip(5000, "PR Alert could not check GitHub",
+                Notify(Queue, "PR Alert could not check GitHub",
                     "Right-click the tray icon and select the status for details.", ToolTipIcon.Warning);
             }
             pollFailed = true;
@@ -402,16 +417,15 @@ internal sealed class PRAlert : ApplicationContext
         icon.Text = "PR Alert - " + current.Count + " pending";
         if (added.Length > 0)
         {
-            target = added.Length == 1 ? added[0] : Queue;
+            string target = added.Length == 1 ? added[0] : Queue;
             string body = added.Length == 1 ? new Uri(target).AbsolutePath.TrimStart(new char[] { '/' }).Replace("/pull/", " #")
                 : added.Length + " PRs are waiting for your review. Click to open the queue.";
             string title = recovered ? "GitHub connection restored - review requested" : "GitHub review requested";
-            icon.ShowBalloonTip(8000, title, body, ToolTipIcon.Info);
+            Notify(target, title, body, ToolTipIcon.Info);
         }
         else if (recovered)
         {
-            target = Queue;
-            icon.ShowBalloonTip(5000, "GitHub connection restored", "PR Alert is checking for reviews again.", ToolTipIcon.Info);
+            Notify(Queue, "GitHub connection restored", "PR Alert is checking for reviews again.", ToolTipIcon.Info);
         }
         bool changed = previous == null || !previous.SetEquals(current);
         previous = current;
