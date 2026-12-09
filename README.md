@@ -1,6 +1,6 @@
 ## PR Alert ##
 
-```text
+```
    o       o      PPPP   RRRR        A    L      EEEEE  RRRR   TTTTT
    |       |      P   P  R   R      A A   L      E      R   R    T
    |   <---'      PPPP   RRRR      AAAAA  L      EEEE   RRRR     T
@@ -8,11 +8,15 @@
    o              P      R   R     A   A  LLLLL  EEEEE  R   R    T
 ```
 
+
 A small Windows tray app that checks GitHub for open pull requests awaiting your personal review. Click an alert to open the PR.
 
-**Run:** Install [GitHub CLI](https://cli.github.com/), sign in to GitHub.com with `gh auth login`, and launch `PR Alert.exe`. Requires .NET Framework 4.8 or later.
+**Run:** Install [GitHub CLI](https://cli.github.com/), sign in to GitHub.com with `gh auth login`, and launch `PR Alert.exe`. 
+Requires .NET Framework 4.8 or later.
+Built for Win11, probably runs on earlier versions so long as you have .Net 4.8, not tested, don't care.
 
-**Configure:** Right-click the tray icon and choose **Settings**. Here you can set the polling interval (default: 60 seconds). **Start with Windows** does exactly that. If you relocate the executable, open its Settings and save them again.
+**Configure: Right-click the tray icon and choose **Settings**. Here you can set the polling interval (default: 60 seconds). 
+**Start with Windows** does exactly that. If you relocate the executable, open its Settings and save them again.
 
 **Pull request alerts:** In Settings, enable **Feedback on PRs I own or have reviewed** for new conversation comments, inline comments, and submitted reviews from other people on open PRs. Monitoring starts when you enable it and follows your GitHub notifications inbox. Your CLI login needs inbox access and read access to the repositories. The **PR feedback** tray submenu shows recent links and any feedback-check error. GitHub's notification polling interval also applies.
 
@@ -27,5 +31,3 @@ CI and merge monitoring start with a quiet baseline. They share a paginated chec
 **Build:** Run `Build.cmd` on 64-bit Windows. The executable embeds the icon and can be copied on its own.
 
 Enjoy.
-
-Icon adapted from the supplied SVG Repo pull-request artwork.
