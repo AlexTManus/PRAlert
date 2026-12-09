@@ -1,0 +1,15 @@
+name: Windows
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build and run regression tests
+        shell: cmd
+        run: Build.cmd test

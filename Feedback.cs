@@ -103,8 +103,8 @@ internal sealed class Feedback
         if (login == null) login = run("api user --jq .login").Trim();
         if (state == null)
         {
-            if (File.Exists(file)) state = json.Deserialize<Checkpoint>(File.ReadAllText(file));
-            if (state == null)
+            state = AlertOptions.Read<Checkpoint>(file, json);
+            if (state == null || state.Seen == null)
                 state = new Checkpoint { Generation = generation, Since = Time(generation), Seen = new Dictionary<string,DateTime>() };
             else if (state.Since < Time(generation)) state.Since = Time(generation);
         }
@@ -130,9 +130,7 @@ internal sealed class Feedback
         if (cutoff < state.Since) cutoff = state.Since;
         var next = new Checkpoint { Generation = generation, Since = cutoff,
             Seen = seen.Where(p => p.Value >= cutoff).ToDictionary(p => p.Key,p => p.Value) };
-        File.WriteAllText(file + ".tmp",json.Serialize(next));
-        if (File.Exists(file)) File.Replace(file + ".tmp",file,null);
-        else File.Move(file + ".tmp",file);
+        AlertOptions.Save(file, next);
         state = next;
         DateTime parsed;
         string header = first.Header("Last-Modified");
