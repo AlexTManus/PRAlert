@@ -29,5 +29,3 @@ CI and merge monitoring start with a quiet baseline. They share a paginated chec
 **Build:** Run `Build.cmd` on 64-bit Windows. The executable embeds the icon and can be copied on its own.
 
 Enjoy.
-
-Icon adapted from the supplied SVG Repo pull-request artwork.
