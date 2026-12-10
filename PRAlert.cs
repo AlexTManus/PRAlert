@@ -14,6 +14,9 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("PR Alert")]
 [assembly: AssemblyProduct("PR Alert")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyInformationalVersion("1.1")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("PRAlert.Tests")]
 
 internal sealed class PRAlert : ApplicationContext
 {
@@ -39,6 +42,7 @@ internal sealed class PRAlert : ApplicationContext
     private string balloonTarget = Queue;
     private string error;
     private bool pollFailed;
+    private bool cacheDirty;
     private bool exiting;
 
     [STAThread]
@@ -68,9 +72,7 @@ internal sealed class PRAlert : ApplicationContext
         string directory = Path.GetDirectoryName(cache);
         optionsFile = Path.Combine(directory,"alerts.json");
         string legacy = Path.Combine(directory,"feedback-enabled.txt");
-        options = File.Exists(optionsFile)
-            ? new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<AlertOptions>(File.ReadAllText(optionsFile))
-            : new AlertOptions { FeedbackSince = File.Exists(legacy) ? File.ReadAllText(legacy) : null };
+        options = AlertOptions.Load(optionsFile, legacy);
         ConfigureAlerts(options);
         pullWorker.DoWork += delegate(object sender, DoWorkEventArgs e) { e.Result = ((PullAlerts)e.Argument).Poll(); };
         pullWorker.RunWorkerCompleted += delegate(object sender, RunWorkerCompletedEventArgs e) {
@@ -330,12 +332,22 @@ internal sealed class PRAlert : ApplicationContext
         return urls;
     }
 
-    private static string RunGh(string arguments)
+    internal static string FindGh(string path, IEnumerable<string> installDirectories)
     {
-        string gh = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
+        return (path ?? "").Split(Path.PathSeparator)
             .Select(p => Environment.ExpandEnvironmentVariables(p.Trim().Trim(new char[] { '"' })))
+            .Concat(installDirectories)
             .Where(p => Path.IsPathRooted(p))
             .Select(p => Path.Combine(p, "gh.exe")).FirstOrDefault(File.Exists);
+    }
+
+    internal static string RunGh(string arguments)
+    {
+        string gh = FindGh(Environment.GetEnvironmentVariable("PATH"), new[] {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "GitHub CLI"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs", "GitHub CLI")
+        });
         if (gh == null) throw new InvalidOperationException("Install GitHub CLI and restart PR Alert so it can find gh.exe on PATH.");
         var info = new ProcessStartInfo(gh, arguments);
         info.UseShellExecute = false;
@@ -343,8 +355,11 @@ internal sealed class PRAlert : ApplicationContext
         info.RedirectStandardOutput = true;
         info.RedirectStandardError = true;
         info.EnvironmentVariables["GH_PROMPT_DISABLED"] = "1";
+        info.EnvironmentVariables["GH_NO_UPDATE_NOTIFIER"] = "1";
+        info.EnvironmentVariables["GH_NO_EXTENSION_UPDATE_NOTIFIER"] = "1";
         info.EnvironmentVariables["GH_HOST"] = "github.com";
         info.StandardOutputEncoding = Encoding.UTF8;
+        info.StandardErrorEncoding = Encoding.UTF8;
         var result = new StringBuilder();
         var errors = new StringBuilder();
         using (var p = new Process { StartInfo = info })
@@ -427,9 +442,9 @@ internal sealed class PRAlert : ApplicationContext
         {
             Notify(Queue, "GitHub connection restored", "PR Alert is checking for reviews again.", ToolTipIcon.Info);
         }
-        bool changed = previous == null || !previous.SetEquals(current);
+        cacheDirty = cacheDirty || previous == null || !previous.SetEquals(current);
         previous = current;
-        if (changed)
+        if (cacheDirty)
         {
             try
             {
@@ -437,6 +452,7 @@ internal sealed class PRAlert : ApplicationContext
                 File.WriteAllLines(cache + ".tmp", current.ToArray());
                 if (File.Exists(cache)) File.Replace(cache + ".tmp", cache, null);
                 else File.Move(cache + ".tmp", cache);
+                cacheDirty = false;
             }
             catch (IOException ex) { CacheError(ex); }
             catch (UnauthorizedAccessException ex) { CacheError(ex); }
