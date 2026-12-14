@@ -13,7 +13,7 @@ internal static class Tests
     {
         if (args.Length != 0)
         {
-            Environment.ExitCode = FakeGh(args[0]);
+            Environment.ExitCode = FakeGh(args);
             return;
         }
 
@@ -39,14 +39,17 @@ internal static class Tests
         Environment.ExitCode = failures == 0 ? 0 : 1;
     }
 
-    private static int FakeGh(string command)
+    private static int FakeGh(string[] args)
     {
         if (Environment.GetEnvironmentVariable("GH_HOST") != "github.com" ||
             Environment.GetEnvironmentVariable("GH_PROMPT_DISABLED") != "1")
             return 2;
-        switch (command)
+        switch (args[0])
         {
-            case "search": Console.WriteLine(PullUrl); return 0;
+            case "search":
+                if (Array.IndexOf(args, "--draft=false") < 0) return 2;
+                Console.WriteLine(PullUrl);
+                return 0;
             case "api": Console.WriteLine("HTTP/2.0 304 Not Modified"); return 1;
             case "pr": Console.Error.WriteLine("no required checks reported on the 'test' branch"); return 1;
             default: Console.Error.WriteLine("HTTP 401: Requires authentication"); return 4;
@@ -63,7 +66,7 @@ internal static class Tests
         try
         {
             Environment.SetEnvironmentVariable("PATH", directory);
-            Require(PRAlert.RunGh("search prs").Trim() == PullUrl, "CLI output was lost");
+            Require(PRAlert.Fetch().SetEquals(new[] { PullUrl }), "review queue did not request and parse non-draft pull requests");
             Require(PRAlert.RunGh("api --include notifications").StartsWith("HTTP/2.0 304"), "304 was rejected");
             Require(PRAlert.RunGh("pr checks --required") == "[]", "missing checks were rejected");
             try { PRAlert.RunGh("failure"); }

@@ -17,7 +17,7 @@ A small Windows tray app that checks GitHub for open pull requests awaiting your
 ~~~powershell
 gh --version
 gh auth status --hostname github.com
-gh search prs --review-requested=@me --state=open --limit 1000 --json url --jq '.[].url'
+gh search prs --review-requested=@me --state=open --draft=false --limit 1000 --json url --jq '.[].url'
 ~~~
 
 If authentication is missing, run `gh auth login --hostname github.com`, then select **Check now** in the tray menu. An empty result from the last command means there are no open review requests in your personal queue.

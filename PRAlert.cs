@@ -14,8 +14,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("PR Alert")]
 [assembly: AssemblyProduct("PR Alert")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyInformationalVersion("1.0.1")]
+[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyInformationalVersion("1.0.2")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("PRAlert.Tests")]
 
 internal sealed class PRAlert : ApplicationContext
@@ -324,9 +324,9 @@ internal sealed class PRAlert : ApplicationContext
             notices.Count + " new items. See " + category + " in the tray menu.", ToolTipIcon.Info);
     }
 
-    private static HashSet<string> Fetch()
+    internal static HashSet<string> Fetch()
     {
-        string output = RunGh("search prs --review-requested=@me --state=open --limit 1000 --json url --jq .[].url");
+        string output = RunGh("search prs --review-requested=@me --state=open --draft=false --limit 1000 --json url --jq .[].url");
         var urls = new HashSet<string>(output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
         if (!urls.All(IsPr)) throw new InvalidDataException("Unexpected output from gh. Previous results were kept.");
         return urls;
